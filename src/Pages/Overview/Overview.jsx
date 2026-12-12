@@ -1,305 +1,161 @@
-import { useMemo, useState } from "react";
-import { motion } from "framer-motion";
-import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from "recharts";
-import { ArrowUpRight, TrendingUp } from "lucide-react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Banknote, Check, ClipboardCheck, CreditCard, Scale, ShoppingBag, Users, Zap } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { api, errorMessage } from "../../api/client";
+import OrderDrawer from "../../components/OrderDrawer";
+import { btnSecondary, btnSuccess, card, DataState, PageHeader, PaymentPill, StatCard, StatusPill, TypeBadge } from "../../components/ui";
+import { useApi } from "../../hooks/useApi";
+import { formatDate, money, ORDER_STATUSES, orderTone, statusLabel } from "../../lib/format";
+import { notifyError, notifySuccess } from "../../lib/notify";
 
-const glass =
-  "rounded-3xl border border-white/40 bg-white/30 backdrop-blur-xl shadow-[0_20px_60px_rgba(0,0,0,0.12)]";
+const RANGES = [["daily", "Last 30 days"], ["monthly", "By month"]];
 
-const pillBase =
-  "px-4 py-2 rounded-2xl text-sm font-extrabold border transition-all";
-const pillActive = "bg-white/55 border-white/70 shadow";
-const pillIdle = "bg-white/25 border-white/35 hover:bg-white/40";
+const Overview = () => {
+  const [range, setRange] = useState("daily");
+  const [selected, setSelected] = useState(null);
+  const stats = useApi("/admin/stats");
+  const pending = useApi("/admin/orders", { status: "Pending", limit: 5 });
+  const s = stats.data;
 
-const Card = ({ title, value, sub }) => (
-  <motion.div
-    whileHover={{ y: -6 }}
-    transition={{ type: "spring", stiffness: 260, damping: 18 }}
-    className={`${glass} p-5`}
-  >
-    <p className="text-sm text-gray-700 font-semibold">{title}</p>
-    <h3 className="mt-2 text-3xl font-extrabold text-gray-900">{value}</h3>
-    {sub ? (
-      <p className="mt-2 text-xs text-gray-700/70 font-medium">{sub}</p>
-    ) : null}
-  </motion.div>
-);
+  const series = (range === "daily" ? s?.daily : s?.monthly || [])?.map((d) => ({
+    label: range === "daily" ? d.day.slice(5) : d.month,
+    orders: d.orders,
+    revenue: d.revenue,
+  })) || [];
 
-function daysInMonth(date = new Date()) {
-  const y = date.getFullYear();
-  const m = date.getMonth();
-  return new Date(y, m + 1, 0).getDate();
-}
+  const refresh = () => {
+    stats.reload();
+    pending.reload();
+  };
 
-// Week starts Saturday (Bangladesh context).
-// Saturday index is 6 (Sun=0..Sat=6)
-function startOfWeekSaturday(d) {
-  const date = new Date(d);
-  const day = date.getDay();
-  const diff = (day - 6 + 7) % 7; // how many days since Saturday
-  date.setDate(date.getDate() - diff);
-  date.setHours(0, 0, 0, 0);
-  return date;
-}
+  const approve = async (order) => {
+    try {
+      await api.patch(`/admin/orders/${order.orderId}/status`, { status: "Order Placed", note: "Approved by admin" });
+      notifySuccess("Order approved and placed");
+      refresh();
+    } catch (err) {
+      notifyError(errorMessage(err));
+    }
+  };
 
-function formatMonthLabel(date) {
-  return date.toLocaleString("en-GB", { month: "short" }) + " " + date.getFullYear();
-}
-
-function formatWeekLabel(startDate) {
-  // e.g. "Wk 03 (Jan 18)"
-  const m = startDate.toLocaleString("en-GB", { month: "short" });
-  const dd = String(startDate.getDate()).padStart(2, "0");
-  // week number (ISO-like but we just show last 26 sequential labels)
-  return `${m} ${dd}`;
-}
-
-// Demo data generator (replace with API later)
-function makeSeries(mode) {
-  const now = new Date();
-
-  if (mode === "day") {
-    const totalDays = daysInMonth(now);
-    return Array.from({ length: totalDays }, (_, i) => {
-      const day = i + 1;
-      // demo wave
-      const v = Math.max(
-        0,
-        Math.round(20 + 12 * Math.sin((day / totalDays) * Math.PI * 2) + (day % 7) * 2)
-      );
-      return { label: String(day), orders: v };
-    });
-  }
-
-  if (mode === "week") {
-    const start = startOfWeekSaturday(now);
-    // last 26 weeks including current
-    return Array.from({ length: 26 }, (_, idx) => {
-      const wStart = new Date(start);
-      wStart.setDate(wStart.getDate() - (25 - idx) * 7);
-      const v = Math.max(0, Math.round(120 + 35 * Math.sin(idx / 2) + (idx % 5) * 8));
-      return { label: formatWeekLabel(wStart), orders: v };
-    });
-  }
-
-  // month: last 24 months (current year 12 + last year 12)
-  const first = new Date(now.getFullYear(), now.getMonth(), 1);
-  first.setMonth(first.getMonth() - 23);
-
-  return Array.from({ length: 24 }, (_, idx) => {
-    const d = new Date(first);
-    d.setMonth(first.getMonth() + idx);
-    const v = Math.max(0, Math.round(420 + 90 * Math.sin(idx / 2.4) + (idx % 4) * 25));
-    return { label: d.toLocaleString("en-GB", { month: "short" }), orders: v };
-  });
-}
-
-const CompareBar = ({ title, aLabel, aValue, bLabel, bValue }) => {
-  const total = Math.max(1, aValue + bValue);
-  const aPct = Math.round((aValue / total) * 100);
-  const bPct = 100 - aPct;
+  const maxStage = Math.max(1, ...ORDER_STATUSES.map((st) => s?.ordersByStatus?.[st] || 0));
 
   return (
-    <div className="rounded-3xl border border-white/30 bg-white/20 p-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-extrabold text-gray-900">{title}</p>
-        <div className="flex items-center gap-1 text-gray-900/70">
-          <TrendingUp className="w-4 h-4" />
-        </div>
-      </div>
+    <>
+      <PageHeader title="Overview" subtitle="What needs your attention today." />
 
-      <div className="mt-3 space-y-2">
-        <div className="flex items-center justify-between text-xs font-semibold text-gray-700/80">
-          <span>{aLabel}</span>
-          <span>{aValue}</span>
-        </div>
+      <DataState state={stats}>
+        {s ? (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <StatCard label="Waiting for approval" value={s.totals.pendingApproval} hint="New orders to approve" icon={ClipboardCheck} tone="amber" to="/orders?tab=pending" />
+              <StatCard label="Payments to verify" value={s.totals.paymentsToVerify} hint="Customers submitted payment" icon={CreditCard} tone="orange" to="/payment" />
+              <StatCard label="Weight needed" value={s.totals.weightAlerts} hint="Orders with a product weight missing" icon={Scale} tone="orange" to="/orders?tab=weight" />
+              <StatCard label="Direct orders" value={s.totals.directOrders} hint="Placed without an account" icon={Zap} tone="violet" to="/orders?tab=direct" />
+              <StatCard label="Revenue (approved payments)" value={money(s.totals.revenue)} icon={Banknote} tone="green" />
+              <StatCard label="Total orders" value={s.totals.orders} icon={ShoppingBag} tone="blue" to="/orders" />
+              <StatCard label="Customers" value={s.totals.customers} icon={Users} tone="slate" to="/customers" />
+            </div>
 
-        <div className="h-3 w-full rounded-full bg-white/30 overflow-hidden border border-white/35">
-          <div
-            className="h-full bg-white/70"
-            style={{ width: `${aPct}%` }}
-          />
-        </div>
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+              <section className={`${card} p-5 xl:col-span-2`}>
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-base font-bold text-slate-900">Orders &amp; revenue</h2>
+                  <div className="inline-flex rounded-lg bg-slate-100 p-1">
+                    {RANGES.map(([value, label]) => (
+                      <button key={value} aria-pressed={range === value} onClick={() => setRange(value)}
+                        className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${range === value ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {series.length === 0 ? (
+                  <p className="py-16 text-center text-sm text-slate-500">No orders in this period yet.</p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                    <div className="h-60" role="img" aria-label="Orders chart">
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Orders</p>
+                      <ResponsiveContainer width="100%" height="90%">
+                        <BarChart data={series}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                          <XAxis dataKey="label" fontSize={12} stroke="#94a3b8" tickLine={false} axisLine={false} />
+                          <YAxis allowDecimals={false} fontSize={12} stroke="#94a3b8" tickLine={false} axisLine={false} />
+                          <Tooltip cursor={{ fill: "#f1f5f9" }} />
+                          <Bar dataKey="orders" fill="#ea580c" radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <div className="h-60" role="img" aria-label="Revenue chart">
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Revenue</p>
+                      <ResponsiveContainer width="100%" height="90%">
+                        <LineChart data={series}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                          <XAxis dataKey="label" fontSize={12} stroke="#94a3b8" tickLine={false} axisLine={false} />
+                          <YAxis fontSize={12} stroke="#94a3b8" tickLine={false} axisLine={false} />
+                          <Tooltip formatter={(v) => money(v)} />
+                          <Line type="monotone" dataKey="revenue" stroke="#0f172a" strokeWidth={2.5} dot={{ r: 3 }} />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                )}
+              </section>
 
-        <div className="flex items-center justify-between text-xs font-semibold text-gray-700/80">
-          <span>{bLabel}</span>
-          <span>{bValue}</span>
-        </div>
+              <section className={`${card} p-5`}>
+                <h2 className="mb-4 text-base font-bold text-slate-900">Orders by stage</h2>
+                <ul className="space-y-3">
+                  {ORDER_STATUSES.map((st) => {
+                    const count = s.ordersByStatus[st] || 0;
+                    return (
+                      <li key={st}>
+                        <Link to={`/orders?status=${encodeURIComponent(st)}`} className="block">
+                          <div className="mb-1 flex items-center justify-between text-sm">
+                            <span className="font-medium text-slate-700">{statusLabel(st)}</span>
+                            <span className="font-bold text-slate-900">{count}</span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-slate-100">
+                            <div className={`h-1.5 rounded-full ${orderTone(st).dot}`} style={{ width: `${(count / maxStage) * 100}%` }} />
+                          </div>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            </div>
+          </div>
+        ) : null}
+      </DataState>
 
-        <div className="h-3 w-full rounded-full bg-white/30 overflow-hidden border border-white/35">
-          <div
-            className="h-full bg-white/50"
-            style={{ width: `${bPct}%` }}
-          />
+      <section className={`${card} mt-6`}>
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+          <h2 className="text-base font-bold text-slate-900">Waiting for approval</h2>
+          <Link to="/orders?tab=pending" className="text-sm font-semibold text-orange-700 hover:underline">View all</Link>
         </div>
+        <DataState state={pending} isEmpty={pending.data && pending.data.items.length === 0} emptyTitle="All caught up" emptyHint="New orders that need approval will show here.">
+          <ul className="divide-y divide-slate-100">
+            {(pending.data?.items || []).map((o) => (
+              <li key={o.orderId} className="flex flex-wrap items-center gap-3 px-5 py-3">
+                <button onClick={() => setSelected(o.orderId)} className="min-w-0 flex-1 text-left">
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">#{o.orderId} <TypeBadge type={o.orderType} /></p>
+                  <p className="truncate text-xs text-slate-500">{o.contact?.name || "—"} · {o.contact?.phone} · {formatDate(o.createdAt || o.orderTimeAndDate)}</p>
+                </button>
+                <span className="text-sm font-bold text-slate-900">{money(o.toPay)}</span>
+                <PaymentPill status={o.paymentStatus} />
+                <StatusPill status={o.orderStatus} />
+                <button className={`${btnSuccess} !h-8 !px-3`} onClick={() => approve(o)}><Check className="h-4 w-4" /> Approve</button>
+                <button className={`${btnSecondary} !h-8 !px-3`} onClick={() => setSelected(o.orderId)}>Review</button>
+              </li>
+            ))}
+          </ul>
+        </DataState>
+      </section>
 
-        <p className="pt-2 text-[11px] text-gray-700/60">
-          Ratio: {aPct}% vs {bPct}%
-        </p>
-      </div>
-    </div>
+      <OrderDrawer orderId={selected} onClose={() => setSelected(null)} onChanged={refresh} />
+    </>
   );
 };
 
-export default function Overview() {
-  const [mode, setMode] = useState("day"); // day | week | month
-
-  // 🔁 Demo stats (later: replace with API summary)
-  const stats = useMemo(
-    () => ({
-      today: 42,
-      yesterday: 36,
-      thisWeek: 280,
-      lastWeek: 255,
-      thisMonth: 1180,
-      lastMonth: 1050,
-
-      totalOrders: 12840,
-      pending: 124,
-      canceled: 18, // ← যদি বাজে লাগে remove করবে
-      processing: 76,
-      delivered: 12110,
-    }),
-    []
-  );
-
-  const series = useMemo(() => makeSeries(mode), [mode]);
-
-  return (
-    <div className="space-y-6">
-      {/* ✅ Row 1 */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
-        <Card title="Today Orders" value={stats.today} sub="Auto updates from live orders" />
-        <Card title="This Week Orders" value={stats.thisWeek} sub="Week starts Saturday" />
-        <Card title="This Month Orders" value={stats.thisMonth} sub="Current month total" />
-      </div>
-
-      {/* ✅ Row 2 */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
-        <Card title="Yesterday Orders" value={stats.yesterday} />
-        <Card title="Last Week Orders" value={stats.lastWeek} />
-        <Card title="Last Month Orders" value={stats.lastMonth} />
-      </div>
-
-      {/* ✅ Row 3 (5 cards) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-5">
-        <Card title="Total Orders" value={stats.totalOrders} />
-        <Card title="Pending Orders" value={stats.pending} />
-        {/* ❌ যদি design osundor লাগে, এই card টা remove করে দাও */}
-        <Card title="Canceled Orders" value={stats.canceled} />
-        <Card title="Order Processing" value={stats.processing} />
-        <Card title="Order Delivered" value={stats.delivered} />
-      </div>
-
-      {/* ✅ Graph + Comparisons */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        {/* Chart */}
-        <div className={`${glass} p-6 hidden lg:block xl:col-span-2`}>
-          <div className="flex flex-col md:flex-row md:items-center gap-4">
-            <div className="min-w-0">
-              <h3 className="text-lg font-extrabold text-gray-900">
-                Orders Trend
-              </h3>
-              <p className="text-sm text-gray-700/70">
-                {mode === "day"
-                  ? "Current month day-wise (1 → 30/31)"
-                  : mode === "week"
-                  ? "Last 26 weeks (week starts Saturday)"
-                  : "Last 24 months (this year + last year)"}
-              </p>
-            </div>
-
-            <div className="md:ml-auto flex items-center gap-2">
-              <button
-                onClick={() => setMode("day")}
-                className={`${pillBase} ${mode === "day" ? pillActive : pillIdle}`}
-              >
-                Day
-              </button>
-              <button
-                onClick={() => setMode("week")}
-                className={`${pillBase} ${mode === "week" ? pillActive : pillIdle}`}
-              >
-                Week
-              </button>
-              <button
-                onClick={() => setMode("month")}
-                className={`${pillBase} ${mode === "month" ? pillActive : pillIdle}`}
-              >
-                Month
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-6 h-[320px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={series} margin={{ left: 4, right: 18, top: 6, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="4 4" />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fontSize: 12 }}
-                  interval={mode === "day" ? 2 : mode === "week" ? 2 : 0}
-                />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip />
-                <Line
-                  type="monotone"
-                  dataKey="orders"
-                  strokeWidth={3}
-                  dot={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Comparisons */}
-        <div className="space-y-4">
-          <div className={`${glass} p-6`}>
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold text-gray-900">Compare</h3>
-              <div className="flex items-center gap-1 text-gray-900/70">
-                <ArrowUpRight className="w-5 h-5" />
-              </div>
-            </div>
-            <p className="mt-1 text-sm text-gray-700/70">
-              Quick snapshot vs previous period
-            </p>
-
-            <div className="mt-5 space-y-3">
-              <CompareBar
-                title="Today vs Yesterday"
-                aLabel="Today"
-                aValue={stats.today}
-                bLabel="Yesterday"
-                bValue={stats.yesterday}
-              />
-              <CompareBar
-                title="This Week vs Last Week"
-                aLabel="This Week"
-                aValue={stats.thisWeek}
-                bLabel="Last Week"
-                bValue={stats.lastWeek}
-              />
-              <CompareBar
-                title="This Month vs Last Month"
-                aLabel="This Month"
-                aValue={stats.thisMonth}
-                bLabel="Last Month"
-                bValue={stats.lastMonth}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
+export default Overview;

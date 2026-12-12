@@ -1,201 +1,198 @@
-import { Outlet, useLocation } from "react-router-dom";
-import { useEffect, useMemo, useRef, useState, useContext } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
-import { gsap } from "gsap";
+import { useContext, useEffect, useState } from "react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  LayoutDashboard,
-  Users,
-  ShoppingBag,
-  Truck,
-  CreditCard,
-  FileText,
-  LogOut,
-  Menu,
-  X,
-  Bell,
-  Search,
+  Bug, CreditCard, FileText, LayoutDashboard, LayoutGrid, LogOut, Menu, Search, Settings as SettingsIcon, ShoppingBag, Star, Truck, Users, X, Zap,
 } from "lucide-react";
 import { AuthContext } from "../Providers/AuthProvider";
+import { useApi } from "../hooks/useApi";
+import { ADMIN_REFRESH_EVENT } from "../lib/notify";
 
-const glass =
-  "rounded-3xl border border-white/40 bg-white/30 backdrop-blur-xl shadow-[0_20px_60px_rgba(0,0,0,0.12)]";
+const NAV_GROUPS = [
+  {
+    title: "Sales",
+    items: [
+      { to: "/", label: "Overview", icon: LayoutDashboard, match: (p) => p === "/" },
+      { to: "/orders", label: "Orders", icon: ShoppingBag, badge: "pendingApproval", match: (p, q) => p === "/orders" && q.get("tab") !== "direct" && q.get("tab") !== "weight" },
+      { to: "/orders?tab=direct", label: "Direct Orders", icon: Zap, match: (p, q) => p === "/orders" && q.get("tab") === "direct" },
+      { to: "/payment", label: "Payments", icon: CreditCard, badge: "paymentsToVerify", match: (p) => p === "/payment" },
+    ],
+  },
+  {
+    title: "Fulfilment",
+    items: [
+      { to: "/shipment", label: "Shipment", icon: Truck, match: (p) => p === "/shipment" },
+      { to: "/invoice", label: "Invoices", icon: FileText, match: (p) => p === "/invoice" },
+    ],
+  },
+  {
+    title: "Customers",
+    items: [
+      { to: "/customers", label: "Customers", icon: Users, match: (p) => p === "/customers" },
+      { to: "/reviews", label: "Reviews", icon: Star, match: (p) => p === "/reviews" },
+    ],
+  },
+  {
+    title: "Shop settings",
+    items: [
+      { to: "/settings", label: "Pricing & Shipping", icon: SettingsIcon, match: (p) => p === "/settings" },
+      { to: "/home-sections", label: "Home Sections", icon: LayoutGrid, match: (p) => p === "/home-sections" },
+    ],
+  },
+  {
+    title: "System",
+    items: [{ to: "/errors", label: "Error Logs", icon: Bug, badge: "openErrors", match: (p) => p === "/errors" }],
+  },
+];
 
-const navBase =
-  "flex items-center gap-3 px-4 py-3 rounded-2xl border transition-all";
-const navActive = "bg-white/50 border-white/60 shadow-lg font-bold";
-const navIdle = "bg-white/20 border-white/30 hover:bg-white/35";
+const TITLES = {
+  "/": "Overview",
+  "/orders": "Orders",
+  "/payment": "Payments",
+  "/shipment": "Shipment",
+  "/invoice": "Invoices",
+  "/customers": "Customers",
+  "/reviews": "Reviews",
+  "/errors": "Error Logs",
+  "/settings": "Pricing & Shipping",
+  "/home-sections": "Home Sections",
+};
 
-export default function DashboardLayout() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const { signOutUser } = useContext(AuthContext) || {};
-
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  const sidebarRef = useRef(null);
-  const headerRef = useRef(null);
-
-  const pageTitle = useMemo(() => {
-    const map = {
-      "/": "Overview",
-      "/customers": "Customers",
-      "/orders": "Orders",
-      "/shipment": "Shipment",
-      "/payment": "Payment",
-      "/invoice": "Invoice Generator",
-    };
-    return map[location.pathname] || "Dashboard";
-  }, [location.pathname]);
-
-  useEffect(() => {
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        sidebarRef.current,
-        { x: -40, opacity: 0 },
-        { x: 0, opacity: 1, duration: 0.9, ease: "power3.out" }
-      );
-      gsap.fromTo(
-        headerRef.current,
-        { y: -12, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.7, ease: "power3.out", delay: 0.05 }
-      );
-    });
-    return () => ctx.revert();
-  }, [location.pathname]);
-
-  const handleLogout = async () => {
-    try {
-      if (signOutUser) await signOutUser();
-    } finally {
-      navigate("/login");
-    }
-  };
-
-  const navItemClass = ({ isActive }) =>
-    `${navBase} ${isActive ? navActive : navIdle}`;
-
-  const SidebarContent = (
-    <div className={`${glass} h-full p-3`}>
-      <h2 className="text-xl font-extrabold text-gray-900">Take From China</h2>
-      <p className="text-xs text-gray-700/70 mb-6">Admin Dashboard</p>
-
-      <nav className="space-y-2">
-        <NavLink to="/" end className={navItemClass} onClick={() => setMobileOpen(false)}>
-          <LayoutDashboard size={18} /> Overview
-        </NavLink>
-
-        <NavLink to="/customers" className={navItemClass} onClick={() => setMobileOpen(false)}>
-          <Users size={18} /> Cutomers
-        </NavLink>
-
-        <NavLink to="/orders" className={navItemClass} onClick={() => setMobileOpen(false)}>
-          <ShoppingBag size={18} /> Orders
-        </NavLink>
-
-        <NavLink to="/shipment" className={navItemClass} onClick={() => setMobileOpen(false)}>
-          <Truck size={18} /> Shipment
-        </NavLink>
-
-        <NavLink to="/payment" className={navItemClass} onClick={() => setMobileOpen(false)}>
-          <CreditCard size={18} /> Payment
-        </NavLink>
-
-        <NavLink to="/invoice" className={navItemClass} onClick={() => setMobileOpen(false)}>
-          <FileText size={18} /> Invoice Generator
-        </NavLink>
-      </nav>
-
-      <button
-        onClick={handleLogout}
-        className="mt-8 w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-white/40 hover:bg-white/55 transition font-bold"
-      >
-        <LogOut size={18} /> Logout
-      </button>
-    </div>
-  );
-
+function SidebarContent({ counts, pathname, query, onNavigate }) {
   return (
-    <div className="min-h-screen bg-gradient-to-r from-[#d0d1e7] to-[#c9cbf0] ">
-      <div className="container mx-auto px-2 sm:px-4">
-        <div className="pt-6 grid grid-cols-12 xl:grid-cols-13 2xl:grid-cols-11 gap-6 pb-10">
-          {/* Desktop Sidebar */}
-          <aside ref={sidebarRef} className="hidden lg:block col-span-3 xl:col-span-3 2xl:col-span-2">
-            <div className="h-auto sticky top-6">{SidebarContent}</div>
-          </aside>
-
-          {/* Mobile Drawer Sidebar */}
-          <AnimatePresence>
-            {mobileOpen && (
-              <>
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="lg:hidden fixed inset-0 bg-black/30 z-40"
-                  onClick={() => setMobileOpen(false)}
-                />
-                <motion.aside
-                  initial={{ x: -320, opacity: 0 }}
-                  animate={{ x: 0, opacity: 1 }}
-                  exit={{ x: -320, opacity: 0 }}
-                  transition={{ type: "spring", stiffness: 220, damping: 24 }}
-                  className="lg:hidden fixed left-3 top-3 bottom-3 w-[85vw] max-w-[330px] z-50"
-                >
-                  <div className={`${glass} h-full overflow-hidden`}>
-                    <div className="flex items-center justify-between p-4 border-b border-white/30 bg-white/20">
-                      <p className="font-extrabold text-gray-900">Menu</p>
-                      <button
-                        className="w-10 h-10 rounded-2xl border border-white/40 bg-white/35 flex items-center justify-center"
-                        onClick={() => setMobileOpen(false)}
-                      >
-                        <X className="w-5 h-5 text-gray-900/70" />
-                      </button>
-                    </div>
-                    <div className="p-3">{SidebarContent}</div>
-                  </div>
-                </motion.aside>
-              </>
-            )}
-          </AnimatePresence>
-
-          {/* Main */}
-          <main className="col-span-12 lg:col-span-9 xl:col-span-10 2xl:col-span-9 space-y-6">
-            {/* Top Bar (same vibe) */}
-            <div ref={headerRef} className={`${glass} px-5 py-4 flex items-center gap-3`}>
-              <button
-                className="lg:hidden p-2 rounded-xl bg-white/40"
-                onClick={() => setMobileOpen(true)}
-              >
-                <Menu />
-              </button>
-
-              <div>
-                <p className="text-xs uppercase tracking-widest text-gray-600">
-                  Dashboard
-                </p>
-                <h1 className="text-xl font-extrabold text-gray-900">
-                  {pageTitle}
-                </h1>
-              </div>
-
-              <div className="ml-auto flex items-center gap-3">
-                <div className="hidden md:flex items-center gap-2 px-4 py-2 bg-white/30 rounded-2xl">
-                  <Search size={16} />
-                  <input
-                    placeholder="Search..."
-                    className="bg-transparent outline-none text-sm"
-                  />
-                </div>
-                <Bell />
-              </div>
-            </div>
-
-            {/* Page outlet */}
-            <Outlet />
-          </main>
-        </div>
+    <div className="flex h-full flex-col">
+      <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-5">
+        <img src="/images/logo.png" alt="Take From China" className="h-9 w-auto" />
+        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-600">Admin</span>
       </div>
+
+      <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-5" aria-label="Main">
+        {NAV_GROUPS.map((group) => (
+          <div key={group.title}>
+            <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{group.title}</p>
+            <ul className="space-y-1">
+              {group.items.map((item) => {
+                const active = item.match(pathname, query);
+                const count = item.badge ? counts?.[item.badge] : 0;
+                return (
+                  <li key={item.label}>
+                    <Link
+                      to={item.to}
+                      onClick={onNavigate}
+                      aria-current={active ? "page" : undefined}
+                      className={`group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition ${
+                        active ? "bg-orange-50 text-orange-700" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                      }`}
+                    >
+                      <item.icon className={`h-[18px] w-[18px] ${active ? "text-orange-600" : "text-slate-400 group-hover:text-slate-600"}`} aria-hidden="true" />
+                      <span className="flex-1">{item.label}</span>
+                      {count > 0 ? (
+                        <span className="rounded-full bg-orange-600 px-2 py-0.5 text-xs font-bold text-white" aria-label={`${count} waiting`}>
+                          {count}
+                        </span>
+                      ) : null}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </nav>
     </div>
   );
 }
+
+const DashboardLayout = () => {
+  const { user, signOutUser } = useContext(AuthContext);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const query = new URLSearchParams(location.search);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [version, setVersion] = useState(0);
+
+  // Sidebar counters: refetch when the page changes or after any successful change.
+  const stats = useApi("/admin/stats", { page: location.pathname, version });
+  useEffect(() => {
+    const refresh = () => setVersion((v) => v + 1);
+    window.addEventListener(ADMIN_REFRESH_EVENT, refresh);
+    return () => window.removeEventListener(ADMIN_REFRESH_EVENT, refresh);
+  }, []);
+
+  const counts = stats.data?.totals;
+  const title = TITLES[location.pathname] || "Dashboard";
+
+  const handleLogout = () => {
+    signOutUser();
+    navigate("/login");
+  };
+
+  const findOrder = (e) => {
+    const value = e.currentTarget.value.trim();
+    if (e.key === "Enter" && value) {
+      navigate(`/orders?q=${encodeURIComponent(value)}`);
+      e.currentTarget.value = "";
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      {/* Desktop sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-slate-200 bg-white lg:block">
+        <SidebarContent counts={counts} pathname={location.pathname} query={query} />
+      </aside>
+
+      {/* Mobile sidebar */}
+      {mobileOpen ? (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div className="absolute inset-0 bg-slate-900/50" onClick={() => setMobileOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 w-72 bg-white shadow-2xl">
+            <button className="absolute right-3 top-4 flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100" onClick={() => setMobileOpen(false)} aria-label="Close menu">
+              <X className="h-5 w-5" />
+            </button>
+            <SidebarContent counts={counts} pathname={location.pathname} query={query} onNavigate={() => setMobileOpen(false)} />
+          </aside>
+        </div>
+      ) : null}
+
+      <div className="lg:pl-64">
+        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6">
+          <button className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open menu">
+            <Menu className="h-5 w-5" />
+          </button>
+          <h2 className="text-base font-bold text-slate-900 sm:text-lg">{title}</h2>
+
+          <div className="ml-auto flex items-center gap-3">
+            <div className="relative hidden sm:block">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
+              <input
+                aria-label="Find order by ID or phone"
+                placeholder="Find order by ID or phone"
+                onKeyDown={findOrder}
+                className="h-10 w-72 rounded-lg border border-slate-300 bg-slate-50 pl-9 pr-3 text-sm outline-none focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-500/20"
+              />
+            </div>
+
+            <div className="flex items-center gap-3 border-l border-slate-200 pl-3">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-orange-100 text-sm font-bold text-orange-700" aria-hidden="true">
+                {(user?.name || "A").slice(0, 1).toUpperCase()}
+              </span>
+              <div className="hidden leading-tight sm:block">
+                <p className="text-sm font-semibold text-slate-900">{user?.name}</p>
+                <p className="text-xs text-slate-500">{user?.email}</p>
+              </div>
+              <button onClick={handleLogout} className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800" aria-label="Log out" title="Log out">
+                <LogOut className="h-[18px] w-[18px]" />
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  );
+};
+
+export default DashboardLayout;
