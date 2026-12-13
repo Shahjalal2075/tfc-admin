@@ -27,7 +27,7 @@ const NAV_GROUPS = [
   {
     title: "Customers",
     items: [
-      { to: "/customers", label: "Customers", icon: Users, match: (p) => p === "/customers" },
+      { to: "/customers", label: "Customers", icon: Users, badge: "premiumRequests", match: (p) => p === "/customers" },
       { to: "/reviews", label: "Reviews", icon: Star, match: (p) => p === "/reviews" },
     ],
   },
