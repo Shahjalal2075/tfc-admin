@@ -12,6 +12,32 @@ const printCss = `
   #invoice-sheet { position: absolute; inset: 0; width: 100%; box-shadow: none !important; border: 0 !important; }
 }`;
 
+const Row = ({ label, value, strong }) => (
+  <div className={`flex justify-between gap-4 ${strong ? "text-base font-extrabold border-t border-gray-300 pt-2" : ""}`}><span>{label}</span><span>{value}</span></div>
+);
+
+/** Orders placed with By Air / By Sea: advance online, the rest plus charges on delivery. */
+const Totals = ({ order }) => {
+  const c = order.charges;
+  const advance = Number(order.advanceAmount) || 0;
+  const paid = order.paymentStatus === "Paid" ? advance : 0;
+  const extra = c ? c.shippingCharge + c.courierCharge : 0;
+  const discount = Number(order.priceBreakdown?.discount) || 0;
+  return (
+    <div className="mt-5 ml-auto max-w-sm text-sm space-y-1">
+      <Row label="Subtotal" value={money(order.priceBreakdown?.subtotal)} />
+      {discount > 0 ? <Row label="Discount" value={`-${money(discount)}`} /> : null}
+      <Row label="Product total" value={money(order.totalPrice)} />
+      <Row label={c ? `Shipping (${c.weightKg} kg x ${money(c.ratePerKg)})` : "Shipping"} value={c ? money(c.shippingCharge) : "To be confirmed"} />
+      <Row label="China courier charge" value={c ? money(c.courierCharge) : "To be confirmed"} />
+      <Row strong label="Grand total" value={c ? money(Number(order.totalPrice) + extra) : `${money(order.totalPrice)} + charges`} />
+      {advance > 0 ? <Row label={`Advance (${order.advancePercent}%)${paid ? " paid" : ", not paid yet"}`} value={paid ? `-${money(paid)}` : money(advance)} /> : null}
+      <Row strong label="Cash on delivery" value={c ? money(Number(order.totalPrice) - paid + extra) : `${money(Number(order.totalPrice) - paid)} + charges`} />
+      {!c ? <p className="text-xs text-slate-500">Approximate weight, not exact. Charges are confirmed after weighing.</p> : null}
+    </div>
+  );
+};
+
 const InvoiceGenerator = () => {
   const [params, setParams] = useSearchParams();
   const orderId = params.get("order") || "";
@@ -77,7 +103,7 @@ const InvoiceGenerator = () => {
                 <tbody>
                   {(order.products || []).map((p) => (
                     <tr key={`${p.productId}-${p.skuId}`} className="border-b border-gray-200 align-top">
-                      <td className="py-2 pr-3">{p.title}</td>
+                      <td className="py-2 pr-3">{p.title}<span className="block text-xs text-slate-500">{[p.option, p.shipWay && (p.shipWay === "sea" ? "By Sea" : "By Air")].filter(Boolean).join(" · ")}</span></td>
                       <td className="py-2 text-right">{money(p.price)}</td>
                       <td className="py-2 text-right">{p.quantity}</td>
                       <td className="py-2 text-right">{money(p.totalPrice)}</td>
@@ -86,12 +112,14 @@ const InvoiceGenerator = () => {
                 </tbody>
               </table>
 
+              {order.shipping?.mode === "later" ? <Totals order={order} /> : (
               <div className="mt-5 ml-auto max-w-xs text-sm space-y-1">
                 <div className="flex justify-between"><span>Subtotal</span><span>{money(order.priceBreakdown?.subtotal)}</span></div>
                 <div className="flex justify-between"><span>Delivery charge</span><span>{money(order.priceBreakdown?.deliveryCharge)}</span></div>
                 <div className="flex justify-between"><span>Discount</span><span>-{money(order.priceBreakdown?.discount)}</span></div>
                 <div className="flex justify-between text-base font-extrabold border-t border-gray-300 pt-2"><span>Total</span><span>{money(order.toPay)}</span></div>
               </div>
+              )}
 
               <p className="mt-6 text-sm">Payment status: <b>{order.paymentStatus}</b> · Order status: <b>{statusLabel(order.orderStatus)}</b></p>
               <p className="mt-8 text-xs text-slate-500">Thank you for shopping with Take From China.</p>

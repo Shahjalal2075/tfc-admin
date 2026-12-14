@@ -15,7 +15,11 @@ const toForm = (p) => ({
   minBillableKg: String(p.minBillableKg),
   apiShippingFactor: String(p.apiShippingFactor),
   chinaProvince: p.chinaProvince,
+  weightNote: p.weightNote || "",
+  advancePercent: p.advancePercent,
+  ways: Object.fromEntries(Object.entries(p.ways).map(([key, way]) => [key, { ...way, rates: way.rates.join(", ") }])),
 });
+const WAY_FIELDS = [["rates", "Rate per kg (BDT)"], ["days", "Delivery days"], ["discountPercent", "Product discount %"], ["minKg", "Minimum kg to order"], ["minAmount", "Minimum amount to order (৳)"]];
 
 const Hint = ({ children }) => <p className="mt-1 text-xs text-slate-500">{children}</p>;
 const FieldError = ({ message }) => (message ? <p role="alert" className="mt-1 text-xs font-semibold text-red-600">{message}</p> : null);
@@ -31,8 +35,6 @@ function PricingForm({ pricing, onSaved }) {
   const discount = Number(form.discountPercent) || 0;
   const exampleCny = 10;
   const examplePrice = exampleCny * rate * (1 - discount / 100);
-  const exampleWeight = 1.2;
-  const billable = Math.max(exampleWeight, Number(form.minBillableKg) || 0);
 
   const save = async (e) => {
     e.preventDefault();
@@ -73,12 +75,8 @@ function PricingForm({ pricing, onSaved }) {
             </select>
             <FieldError message={errors.tierMode} />
           </Field>
-          <Field label="Discount on that price (%)">
-            <input className={inputCls} name="discountPercent" type="number" step="0.1" min="0" max="90" value={form.discountPercent} onChange={set} />
-            <FieldError message={errors.discountPercent} />
-          </Field>
         </div>
-        <Hint>1688 shows several prices by quantity. Choose which one customers see, then optionally take a % off it. The website shows the old price crossed out when a discount is set.</Hint>
+        <Hint>1688 shows several prices by quantity. Choose which one customers see, the discount is set separately for By Air and By Sea below.</Hint>
         <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
           Example: a 1688 price of ¥{exampleCny} is shown to customers as <b>{money(examplePrice)}</b>
           {discount > 0 ? ` (from ${money(exampleCny * rate)})` : ""}.
@@ -86,60 +84,31 @@ function PricingForm({ pricing, onSaved }) {
       </section>
 
       <section className={`${card} p-5`}>
-        <h2 className="text-base font-bold text-slate-900">Shipping cost for customers</h2>
-        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-          {[
-            ["fixed", "Fixed rate per kg", "Customer pays the rate below x the order's total weight."],
-            ["api_1688", "1688 shipping cost", "Customer pays what 1688 charges, multiplied by the factor below."],
-          ].map(([value, title, text]) => (
-            <label key={value} className={`flex cursor-pointer gap-3 rounded-xl border p-4 ${form.shippingMode === value ? "border-orange-500 bg-orange-50" : "border-slate-200 hover:bg-slate-50"}`}>
-              <input type="radio" name="shippingMode" value={value} checked={form.shippingMode === value} onChange={set} className="mt-1 accent-orange-600" />
-              <span><span className="block text-sm font-bold text-slate-900">{title}</span><span className="block text-xs text-slate-600">{text}</span></span>
-            </label>
-          ))}
-        </div>
-        <FieldError message={errors.shippingMode} />
-
-        {form.shippingMode === "fixed" ? (
-          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Field label="Rate per kg (BDT)">
-              <input className={inputCls} name="ratePerKg" type="number" step="1" min="0" value={form.ratePerKg} onChange={set} />
-              <FieldError message={errors.ratePerKg} />
-            </Field>
-            <Field label="Minimum weight charged (kg)">
-              <input className={inputCls} name="minBillableKg" type="number" step="0.1" min="0" value={form.minBillableKg} onChange={set} />
-              <Hint>A light order is still charged for at least this weight.</Hint>
-              <FieldError message={errors.minBillableKg} />
-            </Field>
-            <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700 md:col-span-2">
-              Example: an order of {exampleWeight} kg is charged for <b>{billable} kg = {money(billable * (Number(form.ratePerKg) || 0))}</b>.
-            </p>
+        <Field label="Advance to pay with the order (% of product price)">
+          <input className={`${inputCls} !w-40`} type="number" min="1" max="100" name="advancePercent" value={form.advancePercent} onChange={set} />
+        </Field>
+        <Hint>The rest, plus shipping and China courier charge, is cash on delivery.</Hint>
+        <FieldError message={errors.advancePercent} />
+      </section>
+      {["air", "sea"].map((key) => (
+        <section key={key} className={`${card} p-5`}>
+          <h2 className="text-base font-bold text-slate-900">{key === "air" ? "By Air" : "By Sea"}</h2>
+          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
+            {WAY_FIELDS.map(([name, label]) => (
+              <Field key={name} label={label}>
+                <input className={inputCls} value={form.ways[key][name]} onChange={(e) => setForm((f) => ({ ...f, ways: { ...f.ways, [key]: { ...f.ways[key], [name]: e.target.value } } }))} />
+              </Field>
+            ))}
           </div>
-        ) : (
-          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Field label="Factor on the 1688 cost">
-              <input className={inputCls} name="apiShippingFactor" type="number" step="0.01" min="0.01" value={form.apiShippingFactor} onChange={set} />
-              <Hint>If 1688's cost is ৳1000 (after the CNY rate) and the factor is 0.8, the customer pays ৳800.</Hint>
-              <FieldError message={errors.apiShippingFactor} />
-            </Field>
-            <Field label="China warehouse province">
-              <input className={inputCls} name="chinaProvince" value={form.chinaProvince} onChange={set} />
-              <Hint>1688 needs the province the goods are sent to (for example Guangdong).</Hint>
-              <FieldError message={errors.chinaProvince} />
-            </Field>
-          </div>
-        )}
-        {form.shippingMode === "fixed" ? (
-          <div className="mt-4 max-w-sm">
-            <Field label="China warehouse province (for the 1688 cost you see as admin)">
-              <input className={inputCls} name="chinaProvince" value={form.chinaProvince} onChange={set} />
-              <FieldError message={errors.chinaProvince} />
-            </Field>
-          </div>
-        ) : null}
-        <p className="mt-4 text-xs text-slate-500">
-          If a product has no weight, the customer sees "weight is not fixed" and you get an alert on the order to enter the real weight.
-        </p>
+          <Hint>{key === "air" ? "Several rates: separate with commas, for example 770, 1170." : "One rate only. Customers see it as the starting price."}</Hint>
+          <FieldError message={errors[key]} />
+        </section>
+      ))}
+      <section className={`${card} p-5`}>
+        <Field label="Weight note shown to customers">
+          <textarea className={`${inputCls} !h-24 py-2`} name="weightNote" value={form.weightNote} onChange={set} />
+        </Field>
+        <FieldError message={errors.weightNote} />
       </section>
 
       <div className="flex justify-end">

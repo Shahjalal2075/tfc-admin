@@ -1,3 +1,4 @@
+import ChargesPanel from "./ChargesPanel";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, FileText, MapPin, Phone, User, X } from "lucide-react";
@@ -105,7 +106,11 @@ export default function OrderDrawer({ orderId, onClose, onChanged }) {
   const setStatus = (status, text, success) =>
     run(() => api.patch(`/admin/orders/${orderId}/status`, { status, note: text }), success);
 
-  const approveOrder = () => setStatus("Order Placed", "Approved by admin", "Order approved and placed");
+  const approveOrder = () =>
+    run(async () => {
+      const { data } = await api.patch(`/admin/orders/${orderId}/status`, { status: "Order Placed", note: "Approved by admin" });
+      if (data.splitInto) onClose(); // the order now exists as two new IDs
+    }, "Order approved (Air and Sea items become two orders)");
 
   const rejectOrder = async () => {
     const reason = await promptReason("Reject this order?", "Why is it being rejected? The customer can see this.");
@@ -198,7 +203,7 @@ export default function OrderDrawer({ orderId, onClose, onChanged }) {
                             {firstImage(p) ? <img src={firstImage(p)} alt="" className="h-12 w-12 rounded-lg border border-slate-200 object-cover" /> : null}
                             <div className="min-w-0">
                               <p className="line-clamp-2 font-semibold text-slate-900">{p.title}</p>
-                              {p.option ? <p className="text-xs text-slate-500">{p.option}</p> : null}
+                              {p.option ? <p className="text-xs text-slate-500">{p.option}{p.moq > 1 ? <b className="text-amber-700"> · 1688 MOQ {p.moq}</b> : null}{p.shipWay ? ` · By ${p.shipWay === "sea" ? "Sea" : "Air"}` : ""}</p> : null}
                               {p.weight ? <p className="text-xs text-slate-500">{p.weight} kg each</p> : <p className="text-xs font-semibold text-amber-700">Weight missing</p>}
                               {p.priceCny ? <p className="text-xs text-slate-400">1688 price ¥{p.priceCny}</p> : null}
                               {p.note ? <p className="text-xs italic text-slate-600">Note: {p.note}</p> : null}
@@ -215,11 +220,15 @@ export default function OrderDrawer({ orderId, onClose, onChanged }) {
               </div>
               <div className="ml-auto mt-3 max-w-xs space-y-1 border-t border-slate-200 pt-3 text-sm">
                 <div className="flex justify-between text-slate-600"><span>Subtotal</span><span>{money(order.priceBreakdown?.subtotal)}</span></div>
-                <div className="flex justify-between text-slate-600"><span>Shipping{order.shipping?.billableWeight ? ` (${order.shipping.billableWeight} kg)` : ""}</span><span>{money(order.priceBreakdown?.deliveryCharge)}</span></div>
+                <div className="flex justify-between text-slate-600"><span>Shipping + China courier</span><span>{order.charges ? money(order.charges.shippingCharge + order.charges.courierCharge) : order.shipping?.mode === "later" ? "Not set yet" : money(order.priceBreakdown?.deliveryCharge)}</span></div>
                 <div className="flex justify-between text-slate-600"><span>Discount{order.couponCode ? ` (${order.couponCode})` : ""}</span><span>-{money(order.priceBreakdown?.discount)}</span></div>
-                <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900"><span>To pay</span><span>{money(order.toPay)}</span></div>
+                <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900"><span>{order.advancePercent ? `Online advance (${order.advancePercent}%) of ${money(order.totalPrice)}` : "To pay"}</span><span>{money(order.toPay)}</span></div>
               </div>
             </Section>
+
+            {order.shipping?.mode === "later" && !["Pending", "Cancelled"].includes(order.orderStatus) ? (
+              <ChargesPanel key={order.orderId} order={order} busy={busy} onSave={(body) => run(() => api.patch(`/admin/orders/${orderId}/charges`, body), "Charges saved")} />
+            ) : null}
 
             {order.weightMissing && missing.length > 0 ? (
               <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">

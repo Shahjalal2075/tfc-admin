@@ -11,6 +11,7 @@ import InvoiceGenerator from "../Pages/InvoiceGenerator/InvoiceGenerator";
 import DashboardLayout from "../Layouts/DashboardLayout";
 import Login from "../Pages/Login/Login";
 import Reviews from "../Pages/Reviews/Reviews";
+import Dropshipping from "../Pages/Dropshipping/Dropshipping";
 import Errors from "../Pages/Errors/Errors";
 import Settings from "../Pages/Settings/Settings";
 import HomeSections from "../Pages/HomeSections/HomeSections";
@@ -32,6 +33,7 @@ const Routes = createBrowserRouter([
       { path: "/payment", element: <Payment /> },
       { path: "/invoice", element: <InvoiceGenerator /> },
       { path: "/reviews", element: <Reviews /> },
+      { path: "/dropshipping", element: <Dropshipping /> },
       { path: "/errors", element: <Errors /> },
       { path: "/settings", element: <Settings /> },
       { path: "/home-sections", element: <HomeSections /> },
